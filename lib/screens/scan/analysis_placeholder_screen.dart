@@ -1,0 +1,257 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../../service/tflite.dart';
+
+class AnalysisPlaceholderScreen extends StatefulWidget {
+  final String imagePath;
+
+  const AnalysisPlaceholderScreen({
+    super.key,
+    required this.imagePath,
+  });
+
+  @override
+  State<AnalysisPlaceholderScreen> createState() =>
+      _AnalysisPlaceholderScreenState();
+}
+
+class _AnalysisPlaceholderScreenState
+    extends State<AnalysisPlaceholderScreen> {
+  final TfLiteService _tfLiteService = TfLiteService();
+
+  bool _isLoading = true;
+  String _disease = '';
+  double _confidence = 0.0;
+  String _confidenceMessage = '';
+  Color _confidenceColor = Colors.grey;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _runAnalysis();
+  }
+
+  Future<void> _runAnalysis() async {
+    try {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+
+      await _tfLiteService.runInference(
+        selectedImage: XFile(widget.imagePath),
+      );
+
+      final prediction = _tfLiteService.formatPrediction();
+
+      if (!mounted) return;
+
+      setState(() {
+        _disease = prediction.$1;
+        _confidence = prediction.$2;
+        _confidenceMessage = prediction.$3;
+        _confidenceColor = prediction.$4;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _error = e.toString();
+        _isLoading = false;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _tfLiteService.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Analysis'),
+      ),
+      body: _isLoading
+          ? const Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 20),
+                  Text(
+                    'Analyzing image...',
+                    style: TextStyle(fontSize: 16),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    'Please wait',
+                    style: TextStyle(color: Colors.grey),
+                  ),
+                ],
+              ),
+            )
+          : _error != null
+              ? _buildError()
+              : _buildResult(theme),
+    );
+  }
+
+  Widget _buildResult(ThemeData theme) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: Image.file(
+              File(widget.imagePath),
+              height: 280,
+              width: double.infinity,
+              fit: BoxFit.cover,
+            ),
+          ),
+
+          const SizedBox(height: 24),
+
+          Text(
+            'Analysis Result',
+            style: theme.textTheme.headlineSmall,
+          ),
+
+          const SizedBox(height: 20),
+
+          Card(
+            elevation: 3,
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                children: [
+                  const Icon(
+                    Icons.medical_information_outlined,
+                    size: 60,
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  const Text(
+                    'Detected Condition',
+                    style: TextStyle(
+                      fontSize: 16,
+                      color: Colors.grey,
+                    ),
+                  ),
+
+                  const SizedBox(height: 8),
+
+                  Text(
+                    _disease,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+
+                  const SizedBox(height: 24),
+
+                  Text(
+                    '${(_confidence * 100).toStringAsFixed(1)}%',
+                    style: TextStyle(
+                      fontSize: 36,
+                      fontWeight: FontWeight.bold,
+                      color: _confidenceColor,
+                    ),
+                  ),
+
+                  const SizedBox(height: 8),
+
+                  Text(
+                    _confidenceMessage,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: _confidenceColor,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 24),
+
+          const Text(
+            'This result is generated by an AI model and should not be considered a medical diagnosis. Please consult a qualified healthcare professional for proper evaluation.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Colors.grey,
+              fontSize: 13,
+            ),
+          ),
+
+          const SizedBox(height: 24),
+
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: _runAnalysis,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Analyze Again'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildError() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.error_outline,
+              size: 70,
+              color: Colors.red,
+            ),
+
+            const SizedBox(height: 20),
+
+            const Text(
+              'Analysis Failed',
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            Text(
+              _error ?? 'Unknown error',
+              textAlign: TextAlign.center,
+            ),
+
+            const SizedBox(height: 24),
+
+            ElevatedButton(
+              onPressed: _runAnalysis,
+              child: const Text('Try Again'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
